@@ -31,7 +31,7 @@ import {
   signOutWithAmplify,
   updateCloudLab,
 } from './lib/amplifyBackend'
-import { buildSummaryMetrics, isLabProtected } from './lib/estimator'
+import { buildSummaryMetrics, clampExtendedTtl, isLabProtected } from './lib/estimator'
 import type {
   AuthUser,
   LabResourceSelection,
@@ -151,6 +151,8 @@ export default function App() {
       const res = await insertCloudEvent(entry)
       if (res.event) {
         setEvents((prev) => [res.event!, ...prev])
+      } else if (res.error) {
+        notify(`Audit log warning: ${res.error}`)
       }
       return
     }
@@ -224,7 +226,7 @@ export default function App() {
   const handleExtendLab = async (lab: LabSession, extraHours: number) => {
     const baseMs = Math.max(Date.now(), Date.parse(lab.expiresAt) || Date.now())
     const nextExpiresAt = new Date(baseMs + extraHours * 3_600_000).toISOString()
-    const nextTtlHours = lab.ttlHours + extraHours
+    const nextTtlHours = clampExtendedTtl(lab.ttlHours, extraHours)
 
     if (isCloudSynced) {
       const res = await updateCloudLab(lab.id, {

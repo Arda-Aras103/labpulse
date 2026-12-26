@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { createSeedDemoData } from '../data/catalog'
 import {
+  MAX_TTL_HOURS,
   buildSummaryMetrics,
   calculateCostBreakdown,
+  clampExtendedTtl,
   exportReportCsv,
   generateTeardownRunbook,
   getLabLifecycle,
@@ -122,5 +124,27 @@ describe('LabPulse FinOps Estimator & Guardrails', () => {
 
   it('protects env=PROD even when protected boolean is false', () => {
     expect(isLabProtected({ protected: false, environment: 'PROD' as never })).toBe(true)
+  })
+
+  it('sanitizes shell comment newlines, backticks, and invalid region/env in generated runbooks', () => {
+    const { labs } = createSeedDemoData(Date.parse('2026-12-26T12:00:00Z'))
+    const tainted = {
+      ...labs[0],
+      name: 'Demo Lab\nrm -rf / # $(whoami) `id`',
+      region: 'eu-west-1; curl evil.test',
+      environment: 'dev; echo pwn' as never,
+    }
+    const runbook = generateTeardownRunbook(tainted)
+    expect(runbook.awsCliDryRun).not.toContain('\nrm -rf /')
+    expect(runbook.awsCliDryRun).not.toContain('curl evil.test')
+    expect(runbook.awsCliDryRun).not.toContain('echo pwn')
+    expect(runbook.awsCliDryRun).toContain('--region eu-west-1')
+    expect(runbook.awsCliDryRun).toContain('Key=env,Values=sandbox')
+  })
+
+  it('clamps extended TTL hours to the PostgreSQL 720h CHECK ceiling', () => {
+    expect(clampExtendedTtl(6, 4)).toBe(10)
+    expect(clampExtendedTtl(718, 4)).toBe(MAX_TTL_HOURS)
+    expect(clampExtendedTtl(720, 24)).toBe(MAX_TTL_HOURS)
   })
 })

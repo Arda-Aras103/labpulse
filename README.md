@@ -26,9 +26,10 @@ flowchart LR
 ```
 
 ### Security & Amplify Gen 3 Best Practices Applied
-- **Strict Row Level Security (RLS):** Every table in [`migrations/20261226111500_create_labpulse_tables.sql`](migrations/20261226111500_create_labpulse_tables.sql) enables RLS, wraps `auth.uid()` as `(select auth.uid())`, defines explicit `SELECT` / `INSERT` / `UPDATE` (`USING` + `WITH CHECK`) / `DELETE` policies for `authenticated`, and grants zero `anon` privileges.
+- **Strict Row Level Security (RLS) & Append-Only Audit Log:** [`migrations/20261226111500_create_labpulse_tables.sql`](migrations/20261226111500_create_labpulse_tables.sql) and [`migrations/20261226194500_harden_rls_and_guardrails.sql`](migrations/20261226194500_harden_rls_and_guardrails.sql) enable RLS, wrap `auth.uid()` as `(select auth.uid())`, verify `lab_session_id` ownership on `teardown_events` inserts (closing cross-tenant FK existence probing), revoke `UPDATE`/`DELETE` on `teardown_events` for an append-only audit trail, and grant zero `anon` privileges.
+- **Database-Level Prod Guardrail:** `env=prod` and `protected` sessions are enforced at both the React UI layer and PostgreSQL 17 (`CHECK` constraints + hardened `DELETE` RLS policy), blocking destructive teardown or deletion even on direct Data API calls.
 - **Publishable Key Only in Browser:** `vite.config.ts` inlines only `AMPLIFY_BACKEND_URL` and `AMPLIFY_BACKEND_PUBLISHABLE_KEY` at build time. No `service_role` credentials or `.secrets/` ever touch browser bundles or Git.
-- **Double-Gate Prod Guardrail:** Any lab tagged `env=prod` or marked `protected` blocks destructive CLI runbook output and logs a `protected_block` audit event.
+- **Automated Two-User RLS Verification:** [`scripts/check-rls.mjs`](scripts/check-rls.mjs) validates owner isolation, `anon` rejection (`42501`), cross-tenant FK rejection (`WRITE_CONFLICT`), append-only audit enforcement, and `env=prod` DB guardrails via `@aws-amplifygen3/backend-client-js`.
 
 ## Key Features
 
@@ -57,7 +58,7 @@ Prerequisites: Node.js 22.12+ and npm.
 git clone https://github.com/Arda-Aras103/labpulse.git
 cd labpulse
 npm ci
-npm test          # 9/9 FinOps estimator & guardrail unit tests
+npm test          # 11/11 FinOps estimator, sanitization & guardrail unit tests
 npm run typecheck # Strict TypeScript check
 npm run build     # Production Vite bundle -> dist/
 npm run dev       # Starts interactive Local Demo Sandbox immediately

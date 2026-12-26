@@ -9,8 +9,33 @@ import type {
   TeardownRunbook,
 } from '../types/lab'
 
+export const MAX_TTL_HOURS = 720
+
+const AWS_REGION_RE = /^[a-z]{2}(?:-[a-z]+)+-\d+$/
+const VALID_ENVS = new Set(['dev', 'workshop', 'sandbox', 'prod'])
+
 function round2(n: number): number {
   return Math.round(n * 100) / 100
+}
+
+function sanitizeShellComment(value: string): string {
+  return value.replace(/[\r\n\u0000-\u001f`$"\\]/g, ' ').replace(/\s+/g, ' ').trim() || 'unnamed-lab'
+}
+
+function sanitizeAwsRegion(region: string): string {
+  const trimmed = region.trim()
+  return AWS_REGION_RE.test(trimmed) ? trimmed : 'eu-west-1'
+}
+
+function sanitizeEnvironment(env: string): string {
+  const normalized = env.trim().toLowerCase()
+  return VALID_ENVS.has(normalized) ? normalized : 'sandbox'
+}
+
+export function clampExtendedTtl(currentTtlHours: number, extraHours: number): number {
+  const safeCurrent = Number.isFinite(currentTtlHours) ? Math.max(1, Math.round(currentTtlHours)) : 1
+  const safeExtra = Number.isFinite(extraHours) ? Math.max(0, Math.round(extraHours)) : 0
+  return Math.min(MAX_TTL_HOURS, safeCurrent + safeExtra)
 }
 
 export function isLabProtected(lab: Pick<LabSession, 'protected' | 'environment'>): boolean {
@@ -124,23 +149,26 @@ export function getLabLifecycle(
 }
 
 export function generateTeardownRunbook(lab: LabSession): TeardownRunbook {
+  const r = sanitizeAwsRegion(lab.region)
+  const env = sanitizeEnvironment(lab.environment)
+  const safeName = sanitizeShellComment(lab.name)
+
   if (isLabProtected(lab)) {
     return {
       blockedByGuardrail: true,
       guardrailMessage:
         'Teardown commands are blocked because this session is marked protected or env=prod. Remove protection explicitly only after verifying no production traffic depends on it.',
-      awsCliDryRun: `# Guardrail active: env=${lab.environment}, protected=${String(lab.protected)}\n# Read-only tag inspection only:\naws resourcegroupstaggingapi get-resources --region ${lab.region} --tag-filters Key=env,Values=${lab.environment}`,
+      awsCliDryRun: `# Guardrail active: env=${env}, protected=${String(lab.protected)}\n# Read-only tag inspection only:\naws resourcegroupstaggingapi get-resources --region ${r} --tag-filters Key=env,Values=${env}`,
       awsCliCleanup: '# Blocked by LabPulse prod guardrail. No destructive commands emitted.',
       terraformSteps: `# Inspect state safely without destroying:\nterraform plan -refresh-only`,
-      verificationCommand: `aws ec2 describe-addresses --region ${lab.region} --query "Addresses[?AssociationId==null].[AllocationId,PublicIp]" --output table`,
+      verificationCommand: `aws ec2 describe-addresses --region ${r} --query "Addresses[?AssociationId==null && NetworkInterfaceId==null].[AllocationId,PublicIp]" --output table`,
     }
   }
 
-  const r = lab.region
   const resourceIds = new Set(lab.resources.filter((x) => x.quantity > 0).map((x) => x.resourceId))
   const dryRunLines: string[] = [
-    `# 1) Read-only audit for "${lab.name}" (${r})`,
-    `aws resourcegroupstaggingapi get-resources --region ${r} --tag-filters Key=env,Values=${lab.environment} --output table`,
+    `# 1) Read-only audit for "${safeName}" (${r})`,
+    `aws resourcegroupstaggingapi get-resources --region ${r} --tag-filters Key=env,Values=${env} --output table`,
   ]
   const cleanupLines: string[] = [
     `# Review IDs from the dry-run audit above before executing cleanup in ${r}`,
@@ -165,7 +193,7 @@ export function generateTeardownRunbook(lab: LabSession): TeardownRunbook {
 
   if (resourceIds.has('ec2-t4g-micro') || resourceIds.has('ec2-t3-medium')) {
     dryRunLines.push(
-      `aws ec2 describe-instances --region ${r} --filters Name=instance-state-name,Values=running,stopped Name=tag:env,Values=${lab.environment} --query "Reservations[*].Instances[*].[InstanceId,InstanceType,State.Name]" --output table`,
+      `aws ec2 describe-instances --region ${r} --filters Name=instance-state-name,Values=running,stopped Name=tag:env,Values=${env} --query "Reservations[*].Instances[*].[InstanceId,InstanceType,State.Name]" --output table`,
     )
     cleanupLines.push(
       `aws ec2 terminate-instances --region ${r} --instance-ids <INSTANCE_ID> --dry-run`,

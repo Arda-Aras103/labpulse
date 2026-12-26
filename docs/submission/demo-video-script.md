@@ -2,7 +2,7 @@
 
 ## Pre-Recording Checklist
 - Open the live deployed Amplify URL (or local preview during rehearsal) at 1440x900 dark mode.
-- Have one terminal window ready showing `aws agent-toolkit list-installed-skills --region us-east-1` and `npm test` (9/9 passing).
+- Have one terminal window ready showing `aws agent-toolkit list-installed-skills --region us-east-1` and `npm test` (11/11 passing).
 - Keep narration crisp, natural, and direct. Total length strictly under 3 minutes.
 
 ---
@@ -33,6 +33,6 @@
   "Club leads and instructors can launch workshops from pre-audited blueprints with built-in checklists, and export a CSV audit report after every sprint."
 
 ### 2:05 – 2:25 | Under the Hood: AWS Agent Toolkit & Amplify Gen 3
-- **Screen:** Quick split view of terminal (`aws agent-toolkit list-installed-skills` showing `aws-amplify` v3 + `npm test` 9/9 passing) and `migrations/20261226111500_create_labpulse_tables.sql` showing PostgreSQL 17 RLS policies.
+- **Screen:** Quick split view of terminal (`aws agent-toolkit list-installed-skills` showing `aws-amplify` v3 + `npm test` 11/11 passing) and `migrations/20261226194500_harden_rls_and_guardrails.sql` showing PostgreSQL 17 RLS policies and DB-level `env=prod` guardrails.
 - **Narration:**
   "Under the hood, I installed the AWS Agent Toolkit `aws-amplify` v3 skill, which guided me to build on AWS Amplify Gen 3—hosting a React TypeScript frontend alongside managed PostgreSQL 17 with strict per-user Row Level Security on the Free Basic Plan, costing $0 a month. Thanks for watching!"

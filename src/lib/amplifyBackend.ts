@@ -130,6 +130,45 @@ export function resetLocalSandbox(): { labs: LabSession[]; events: TeardownEvent
   return seed
 }
 
+interface ApiLikeError {
+  code?: string
+  status?: number
+  message?: string
+}
+
+function formatAuthError(err: ApiLikeError | null | undefined, fallback: string): string {
+  if (!err) return fallback
+  if (err.status === 0) return 'Cannot reach the Amplify Gen 3 backend right now. Please try again.'
+  switch (err.code) {
+    case 'PASSWORD_TOO_SHORT':
+      return 'Password is too short. Use at least 8 characters.'
+    case 'INVALID_EMAIL_OR_PASSWORD':
+      return 'Invalid email or password.'
+    case 'USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL':
+      return 'An account with this email already exists. Try signing in instead.'
+    case 'DATABASE_UNAVAILABLE':
+    case 'DATABASE_CONNECTION_LIMIT':
+      return 'Backend database is warming up. Please retry in a few seconds.'
+    default:
+      return fallback
+  }
+}
+
+function formatDataError(err: ApiLikeError | null | undefined, fallback: string): string {
+  if (!err) return fallback
+  if (err.status === 0) return 'Cannot reach the Amplify Gen 3 Data API.'
+  switch (err.code) {
+    case '42501':
+      return 'Permission denied by PostgreSQL RLS or table grants. Sign in again and retry.'
+    case 'WRITE_CONFLICT':
+      return 'Write blocked by database guardrail or Row Level Security policy.'
+    case 'DB_UNAVAILABLE':
+      return 'Database is restarting. Please retry in a few seconds.'
+    default:
+      return fallback
+  }
+}
+
 // Amplify Gen 3 Auth & RLS-backed Data API operations
 export async function fetchSessionUser(): Promise<AuthUser | null> {
   const client = getAmplifyClient()
@@ -153,14 +192,33 @@ export async function signUpWithAmplify(input: {
   if (!client) return { error: 'Amplify Gen 3 backend URL is not configured in this local preview.' }
   const res = await client.auth.signUp.email(input)
   if (res.error) {
-    return { error: res.error.message || 'Could not create account. Check your password strength and email.' }
+    return {
+      error: formatAuthError(
+        res.error as ApiLikeError,
+        'Could not create account. Check your email and password strength.',
+      ),
+    }
+  }
+  // If sign-up already issued a session (verification disabled), avoid a redundant sign-in call
+  if (res.data?.session) {
+    const user = await fetchSessionUser()
+    if (user) return { user }
+  }
+  // If verification is enabled on the deployed backend, data.session is null until verified
+  if (res.data && !res.data.session) {
+    return { error: 'Account created. Please verify your email address, then sign in.' }
   }
   const signInRes = await client.auth.signIn.email({
     email: input.email,
     password: input.password,
   })
   if (signInRes.error) {
-    return { error: signInRes.error.message || 'Account created. Please sign in.' }
+    return {
+      error: formatAuthError(
+        signInRes.error as ApiLikeError,
+        'Account created. Please sign in to continue.',
+      ),
+    }
   }
   const user = await fetchSessionUser()
   return { user: user ?? undefined }
@@ -174,7 +232,9 @@ export async function signInWithAmplify(input: {
   if (!client) return { error: 'Amplify Gen 3 backend URL is not configured in this local preview.' }
   const res = await client.auth.signIn.email(input)
   if (res.error) {
-    return { error: res.error.message || 'Invalid email or password.' }
+    return {
+      error: formatAuthError(res.error as ApiLikeError, 'Invalid email or password.'),
+    }
   }
   const user = await fetchSessionUser()
   return { user: user ?? undefined }
@@ -199,8 +259,20 @@ export async function fetchCloudWorkspace(): Promise<{
     client.from('teardown_events').select('*').order('created_at', { ascending: false }).limit(50),
   ])
 
-  if (labsRes.error) return { labs: [], events: [], error: labsRes.error.message }
-  if (eventsRes.error) return { labs: [], events: [], error: eventsRes.error.message }
+  if (labsRes.error) {
+    return {
+      labs: [],
+      events: [],
+      error: formatDataError(labsRes.error as ApiLikeError, 'Could not load lab sessions.'),
+    }
+  }
+  if (eventsRes.error) {
+    return {
+      labs: [],
+      events: [],
+      error: formatDataError(eventsRes.error as ApiLikeError, 'Could not load audit events.'),
+    }
+  }
 
   return {
     labs: (labsRes.data as LabRow[]).map(mapLabRow),
@@ -236,7 +308,9 @@ export async function insertCloudLab(
     .select()
     .single()
 
-  if (error || !data) return { error: error?.message ?? 'Failed to save lab session' }
+  if (error || !data) {
+    return { error: formatDataError(error as ApiLikeError, 'Failed to save lab session.') }
+  }
   return { lab: mapLabRow(data as LabRow) }
 }
 
@@ -260,7 +334,9 @@ export async function updateCloudLab(
     .select()
     .single()
 
-  if (error || !data) return { error: error?.message ?? 'Failed to update lab session' }
+  if (error || !data) {
+    return { error: formatDataError(error as ApiLikeError, 'Failed to update lab session.') }
+  }
   return { lab: mapLabRow(data as LabRow) }
 }
 
@@ -268,7 +344,9 @@ export async function deleteCloudLab(id: string): Promise<{ error?: string }> {
   const client = getAmplifyClient()
   if (!client) return { error: 'Backend not configured' }
   const { error } = await client.from('lab_sessions').delete().eq('id', Number(id))
-  return error ? { error: error.message } : {}
+  return error
+    ? { error: formatDataError(error as ApiLikeError, 'Failed to delete lab session.') }
+    : {}
 }
 
 export async function insertCloudEvent(
@@ -292,6 +370,8 @@ export async function insertCloudEvent(
     .select()
     .single()
 
-  if (error || !data) return { error: error?.message ?? 'Failed to record audit event' }
+  if (error || !data) {
+    return { error: formatDataError(error as ApiLikeError, 'Failed to record audit event.') }
+  }
   return { event: mapEventRow(data as EventRow) }
 }
