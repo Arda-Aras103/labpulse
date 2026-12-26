@@ -97,14 +97,25 @@ function mapEventRow(row: EventRow): TeardownEvent {
 }
 
 // Local sandbox helpers
+export function parseNumericId(id: string): number | null {
+  const trimmed = id.trim()
+  if (!/^\d+$/.test(trimmed)) return null
+  const num = Number(trimmed)
+  return Number.isSafeInteger(num) ? num : null
+}
+
 export function loadLocalSandbox(): { labs: LabSession[]; events: TeardownEvent[] } {
   try {
     const rawLabs = localStorage.getItem(STORAGE_LABS_KEY)
     const rawEvents = localStorage.getItem(STORAGE_EVENTS_KEY)
     if (rawLabs && rawEvents) {
-      return {
-        labs: JSON.parse(rawLabs) as LabSession[],
-        events: JSON.parse(rawEvents) as TeardownEvent[],
+      const parsedLabs: unknown = JSON.parse(rawLabs)
+      const parsedEvents: unknown = JSON.parse(rawEvents)
+      if (Array.isArray(parsedLabs) && Array.isArray(parsedEvents)) {
+        return {
+          labs: parsedLabs as LabSession[],
+          events: parsedEvents as TeardownEvent[],
+        }
       }
     }
   } catch {
@@ -326,11 +337,13 @@ export async function updateCloudLab(
 ): Promise<{ lab?: LabSession; error?: string }> {
   const client = getAmplifyClient()
   if (!client) return { error: 'Backend not configured' }
+  const numericId = parseNumericId(id)
+  if (numericId === null) return { error: 'Invalid cloud lab session ID.' }
 
   const { data, error } = await client
     .from('lab_sessions')
     .update({ ...patch, updated_at: new Date().toISOString() })
-    .eq('id', Number(id))
+    .eq('id', numericId)
     .select()
     .single()
 
@@ -343,7 +356,9 @@ export async function updateCloudLab(
 export async function deleteCloudLab(id: string): Promise<{ error?: string }> {
   const client = getAmplifyClient()
   if (!client) return { error: 'Backend not configured' }
-  const { error } = await client.from('lab_sessions').delete().eq('id', Number(id))
+  const numericId = parseNumericId(id)
+  if (numericId === null) return { error: 'Invalid cloud lab session ID.' }
+  const { error } = await client.from('lab_sessions').delete().eq('id', numericId)
   return error
     ? { error: formatDataError(error as ApiLikeError, 'Failed to delete lab session.') }
     : {}
@@ -355,8 +370,7 @@ export async function insertCloudEvent(
   const client = getAmplifyClient()
   if (!client) return { error: 'Backend not configured' }
 
-  const numericSessionId =
-    event.labSessionId && /^\d+$/.test(event.labSessionId) ? Number(event.labSessionId) : null
+  const numericSessionId = event.labSessionId ? parseNumericId(event.labSessionId) : null
 
   const { data, error } = await client
     .from('teardown_events')
