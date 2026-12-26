@@ -1,0 +1,21 @@
+{
+  "name": "labpulse",
+  "deploy": {
+    "install": "npm ci",
+    "build": "npm run build",
+    "output_directory": "dist"
+  },
+  "spa_fallback": "/index.html",
+  "backend": {
+    "auth": {
+      "appName": "LabPulse",
+      "emailAndPassword": {
+        "enabled": true
+      }
+    }
+  },
+  "env": {
+    "preview": {},
+    "production": {}
+  }
+}
