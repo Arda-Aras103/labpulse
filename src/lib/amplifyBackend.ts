@@ -104,6 +104,67 @@ export function parseNumericId(id: string): number | null {
   return Number.isSafeInteger(num) ? num : null
 }
 
+const VALID_LAB_ENVIRONMENTS = new Set(['dev', 'workshop', 'sandbox', 'prod'])
+const VALID_LAB_STATUSES = new Set(['running', 'torn_down'])
+const VALID_EVENT_ACTIONS = new Set(['created', 'extended', 'torn_down', 'protected_block'])
+
+function isValidResourceSelection(value: unknown): value is LabResourceSelection {
+  if (!value || typeof value !== 'object') return false
+  const r = value as Record<string, unknown>
+  return (
+    typeof r.resourceId === 'string' &&
+    typeof r.quantity === 'number' &&
+    Number.isFinite(r.quantity) &&
+    r.quantity >= 0
+  )
+}
+
+function isValidLabSession(value: unknown): value is LabSession {
+  if (!value || typeof value !== 'object') return false
+  const l = value as Record<string, unknown>
+  return (
+    typeof l.id === 'string' &&
+    typeof l.name === 'string' &&
+    typeof l.environment === 'string' &&
+    VALID_LAB_ENVIRONMENTS.has(l.environment) &&
+    typeof l.region === 'string' &&
+    typeof l.ownerLabel === 'string' &&
+    (l.blueprintId === null || l.blueprintId === undefined || typeof l.blueprintId === 'string') &&
+    typeof l.ttlHours === 'number' &&
+    Number.isFinite(l.ttlHours) &&
+    typeof l.startedAt === 'string' &&
+    typeof l.expiresAt === 'string' &&
+    typeof l.status === 'string' &&
+    VALID_LAB_STATUSES.has(l.status) &&
+    typeof l.protected === 'boolean' &&
+    typeof l.budgetUsd === 'number' &&
+    Number.isFinite(l.budgetUsd) &&
+    typeof l.estimatedMonthlyUsd === 'number' &&
+    Number.isFinite(l.estimatedMonthlyUsd) &&
+    Array.isArray(l.resources) &&
+    l.resources.every(isValidResourceSelection) &&
+    typeof l.notes === 'string' &&
+    (l.tornDownAt === null || l.tornDownAt === undefined || typeof l.tornDownAt === 'string') &&
+    typeof l.createdAt === 'string'
+  )
+}
+
+function isValidTeardownEvent(value: unknown): value is TeardownEvent {
+  if (!value || typeof value !== 'object') return false
+  const e = value as Record<string, unknown>
+  return (
+    typeof e.id === 'string' &&
+    (e.labSessionId === null || typeof e.labSessionId === 'string') &&
+    typeof e.labName === 'string' &&
+    typeof e.action === 'string' &&
+    VALID_EVENT_ACTIONS.has(e.action) &&
+    typeof e.preventedMonthlyUsd === 'number' &&
+    Number.isFinite(e.preventedMonthlyUsd) &&
+    typeof e.summary === 'string' &&
+    typeof e.createdAt === 'string'
+  )
+}
+
 export function loadLocalSandbox(): { labs: LabSession[]; events: TeardownEvent[] } {
   try {
     const rawLabs = localStorage.getItem(STORAGE_LABS_KEY)
@@ -111,15 +172,20 @@ export function loadLocalSandbox(): { labs: LabSession[]; events: TeardownEvent[
     if (rawLabs && rawEvents) {
       const parsedLabs: unknown = JSON.parse(rawLabs)
       const parsedEvents: unknown = JSON.parse(rawEvents)
-      if (Array.isArray(parsedLabs) && Array.isArray(parsedEvents)) {
+      if (
+        Array.isArray(parsedLabs) &&
+        Array.isArray(parsedEvents) &&
+        parsedLabs.every(isValidLabSession) &&
+        parsedEvents.every(isValidTeardownEvent)
+      ) {
         return {
-          labs: parsedLabs as LabSession[],
-          events: parsedEvents as TeardownEvent[],
+          labs: parsedLabs,
+          events: parsedEvents,
         }
       }
     }
   } catch {
-    // Fallback to clean seed data if storage is unavailable
+    // Fallback to clean seed data if storage is unavailable or corrupted
   }
   const seed = createSeedDemoData()
   saveLocalSandbox(seed.labs, seed.events)

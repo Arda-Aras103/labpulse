@@ -142,6 +142,13 @@ try {
     .select('id')
   assert.ok(prodTear.error, 'Marking env=prod torn_down must fail DB CHECK constraint')
 
+  const prodDowngrade = await userA
+    .from('lab_sessions')
+    .update({ environment: 'dev', protected: false })
+    .eq('id', prodLabId)
+    .select('id')
+  assert.ok(prodDowngrade.error, 'Downgrading env=prod or protected via UPDATE must fail DB trigger')
+
   const prodDel = await userA.from('lab_sessions').delete().eq('id', prodLabId).select('id')
   assert.equal(prodDel.data?.length ?? 0, 0, 'Deleting env=prod must be blocked by RLS')
 

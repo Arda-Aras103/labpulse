@@ -95,6 +95,7 @@ export function NewLabModal({ initialDraft, onSubmit, onClose }: NewLabModalProp
               <input
                 id="lab-name"
                 className="input"
+                maxLength={120}
                 placeholder="e.g. Terraform VPC + SSM Workshop"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
@@ -168,6 +169,7 @@ export function NewLabModal({ initialDraft, onSubmit, onClose }: NewLabModalProp
               <input
                 id="lab-owner"
                 className="input"
+                maxLength={120}
                 placeholder="e.g. Cloud Club — Sprint 2"
                 value={ownerLabel}
                 onChange={(e) => setOwnerLabel(e.target.value)}
@@ -224,6 +226,7 @@ export function NewLabModal({ initialDraft, onSubmit, onClose }: NewLabModalProp
                 id="lab-notes"
                 className="textarea"
                 rows={2}
+                maxLength={2000}
                 placeholder="Reminder of stack name, Terraform directory, or special cleanup order..."
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
