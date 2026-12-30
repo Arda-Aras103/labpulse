@@ -15,6 +15,10 @@ Stopping an EC2 instance after a workshop does not stop AWS billing for:
 
 LabPulse puts the cost warning, TTL expiry clock, and region-scoped teardown commands in one place before and after every lab session.
 
+## Demo
+
+![LabPulse Guardrails & Verification Demo](assets/demo.gif)
+
 ## Architecture (AWS Amplify Gen 3)
 
 ```mermaid
