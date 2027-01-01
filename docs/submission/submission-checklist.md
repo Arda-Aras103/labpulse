@@ -32,7 +32,7 @@ aws amplifygen3 deploy --env production
 
 - Follow `docs/submission/demo-video-script.md` (target `2m 25s`, strictly under `3m 00s`).
 - Record at `1440x900` dark mode on the live Amplify Gen 3 URL.
-- Show: (1) Active Radar KPIs, (2) Pre-Flight Estimator catching NAT Gateway + EKS traps, (3) Teardown Runbook + `env=prod` block toast, (4) Workshop Blueprints + CSV export, (5) Terminal showing `aws agent-toolkit list-installed-skills` (`aws-amplify` v3) + `npm test` (12/12 passing).
+- Show: (1) Active Radar KPIs, (2) Pre-Flight Estimator catching NAT Gateway + EKS traps, (3) Teardown Runbook + `env=prod` block toast, (4) Workshop Blueprints + CSV export, (5) Terminal showing `aws agent-toolkit list-installed-skills` (`aws-amplify` v3) + `npm test` (14/14 passing).
 
 ## 3. AWS Builder Center Article #2 Publish Checks
 
